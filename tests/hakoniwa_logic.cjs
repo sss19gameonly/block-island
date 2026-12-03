@@ -32,13 +32,14 @@ const read = code => JSON.parse(JSON.stringify(run(code)));
 run(`
 const SAVE_KEY='blockIslandV2Alpha', SAVE_SCHEMA=3;
 ${section('const HAKONIWA_PRICE=', 'function queueSave()')}
-const MAX_TURNS=45, KEYS=['population','industry','nature','culture'];
+const MAX_TURNS=45, MOTHER_GRID=20, KEYS=['population','industry','nature','culture'];
 ${source.match(/^const DECORS=.*$/m)[0]}
 let motherState, state, pendingHaul, motherPreviewMode=false;
 let returnToMother, abortExploreToMother;
 ${section('function hakoniwaReturnMessage()', 'peekMother=function()')}
 ${section('abortExploreToMother=function()', '// Finish the departure note')}
 ${section('const BoundaryModel=', 'const BOUNDARY_ART_DATA=')}
+${section('function positionError(p,placements', 'function validMotherLayout(')}
 ${section('const DECOR_ITEMS=', '// A future provider')}
 ${section('// A future provider', 'function openBottleLetters(')}
 ${section('function decorDraft(', 'const DecorRenderer=')}
@@ -114,6 +115,49 @@ for (const item of read('DECOR_ITEMS.filter(d=>!d.unique)')) {
 run("active='originTree'; hakoniwa.tickets=2; prepareDecor(); buyDecor()");
 assert.equal(run('draft.tickets'), 2);
 console.log('PASS schema3 legacy wallet migration, nine decoration exchanges, cancel, failed-save retry, free movement, special tree');
+run(`fixture();
+const tree=(x=4,y=5,uid='originTree-1')=>({id:'originTree',uid,x,y});
+const bench=(x,y)=>({id:'bench',uid:'bench-1',x,y});
+const house=(x,y)=>({id:'house',uid:'house-1',x,y,size:1});
+const legacyDecor=(...items)=>({version:2,width:20,height:20,items});
+motherState.decorations=legacyDecor(tree(),tree(0,0,'originTree-2'),bench(9,9));`);
+assert.equal(run('normalizeMotherDecor(motherState)'),false);
+assert.deepEqual(read('motherState.decorations.items'),[{id:'originTree',uid:'originTree-1',x:4,y:5},{id:'bench',uid:'bench-1',x:9,y:9}]);
+assert.equal(run('motherState.decorations.version'),3);
+assert.equal(run('DecorModel.valid(decorDraft(motherState),motherState)'),true);
+assert.equal(run('DecorModel.available(decorDraft(motherState),motherState,"originTree")'),0);
+assert.deepEqual(read('decorFootprint(tree())'),{x:4,y:5,size:2});
+assert.equal(run('DecorModel.positionError(tree(18,18),[],[])'),'');
+for (const [x,y] of [[19,18],[18,19],[-1,0],[0,-1],[0.5,1]]) {
+  assert.match(run(`DecorModel.positionError(tree(${x},${y}),[],[])`),/2×2/);
+}
+for(const x of [4,5])for(const y of [5,6]){
+  assert.match(run(`DecorModel.positionError(tree(),[],[house(${x},${y})])`),/施設/);
+  assert.match(run(`positionError(house(${x},${y}),[],null,[tree()])`),/箱庭アイテム/);
+  assert.match(run(`DecorModel.positionError(bench(${x},${y}),[tree()],[])`),/装飾/);
+  assert.match(run(`DecorModel.positionError(tree(),[bench(${x},${y})],[])`),/装飾/);
+}
+assert.equal(run('positionError(house(5,6),[],null,[tree()],true)'),'');
+assert.equal(run('DecorModel.positionError(tree(5,5),[tree()],[])'),''); // moving a tree ignores its own prior footprint
+assert.equal(run('DecorModel.positionError(tree(),[bench(6,5)],[house(4,7)])'),'');
+for(const variant of ['ordinary','facility','edge']){
+ run('fixture(); hakoniwa.tickets=5;');
+ if (variant==='ordinary') run('motherState.decorations=legacyDecor(tree(),bench(5,6));');
+ if (variant==='facility') run('motherState.decorations=legacyDecor(tree());motherState.layout.placements=[house(5,6)];');
+ if (variant==='edge') run('motherState.decorations=legacyDecor(tree(19,19));');
+ const savedLayout=JSON.stringify(read('motherState.layout'));
+ assert.equal(run('normalizeMotherDecor(motherState)'),true);
+ assert.equal(JSON.stringify(read('motherState.layout')),savedLayout);
+ assert.deepEqual(read('motherState.decorations.items'),variant==='ordinary'?[{id:'bench',uid:'bench-1',x:5,y:6}]:[]);
+ assert.equal(run('normalizeMotherDecor(motherState)'),false);
+ assert.deepEqual(read('[decorDraft(motherState).owned.originTree,DecorModel.available(decorDraft(motherState),motherState,"originTree"),hakoniwa.tickets]'),[1,1,5]);
+}
+run('fixture(); motherState.rewards.s3=false; motherState.decorations=legacyDecor(tree());');
+assert.equal(run('normalizeMotherDecor(motherState)'),false);
+assert.equal(run('decorDraft(motherState).owned.originTree'),0);
+console.log('PASS 2×2 bounds, symmetric 4-tile collision, exact-anchor legacy migration, safe storage and unique ownership');
+run('fixture(); currentScreen="mother";');
+
 
 const fence = section('function openBoundaryEditor(', 'const fenceInstallQA=');
 run(`let unlockedGate=true, material='gate', gateLimit, tickets, originalWallet;
