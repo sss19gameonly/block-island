@@ -2979,8 +2979,10 @@ function openDecorEditor(focusUid=null){
  }
  function setTarget(x,y){
   if(active!=='originTree'){
-   target={x:Math.min(19,Math.max(0,x)),y:Math.min(19,Math.max(0,y))};
-   ({x,y}=target);
+   x=Math.min(19,Math.max(0,x));y=Math.min(19,Math.max(0,y));
+   // Keep a selected item's arrow origin at its last valid position.
+   // Inventory placement may still move its cursor before selecting an item.
+   if(!selected)target={x,y};
   }
   if(!DecorModel.unlocked(motherState,active)){refresh('まだ解放されていません');return}
   const proposed={uid:selected?.uid||DecorModel.nextUid(draft,active),id:active,x,y};

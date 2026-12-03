@@ -109,6 +109,24 @@ const server=http.createServer((req,res)=>{
   assert.deepEqual(await getTree(page),{unlocked:true,owned:1,placed:1});
   assert.deepEqual(errors,[]);
   console.log('PASS mobile-width placement, edge rejection, collision, move, store, restore, redeploy');
+  // An ordinary selected item must retain its last valid anchor after a rejected arrow.
+  const benchAt=(x,y)=>({id:'bench',uid:'bench-1',x,y});
+  assert.ok(facilities.every(p=>!overlap(17,18,1,p)&&!overlap(17,17,1,p)));
+  const start=[treeAt(18,18),benchAt(17,18)];
+  const ordinaryPage=await setup(start);
+  const op=ordinaryPage.page, shelf=op.locator('.decorSheet');
+  await op.evaluate(()=>BI_QA.decor.open('bench-1'));
+  await shelf.locator('button[data-dx="1"][data-dy="0"]').click();
+  assert.match(await shelf.locator('.decorInfo').innerText(),/装飾/);
+  assert.deepEqual(await op.evaluate(()=>BI_QA.decor.draft().items),start);
+  await shelf.locator('button[data-dx="0"][data-dy="-1"]').click();
+  await shelf.locator('.placementConfirm').click();
+  await op.reload();
+  await op.waitForFunction(()=>!!window.BI_QA);
+  assert.deepEqual(await getDecors(op),[start[0],benchAt(17,17)]);
+  assert.deepEqual(ordinaryPage.errors,[]);
+  await op.close();
+  console.log('PASS blocked arrow keeps the ordinary item at its last valid anchor, then valid arrow moves one cell');
  }finally{
   await browser.close();
  }
